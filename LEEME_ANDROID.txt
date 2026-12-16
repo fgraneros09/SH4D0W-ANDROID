@@ -1,0 +1,45 @@
+$H4D0W PRIVATE MESSENGER — PROYECTO ANDROID
+
+Este proyecto adapta la interfaz web de SH4D0W a una aplicación Android nativa
+que muestra los archivos locales dentro de un WebView seguro.
+
+QUÉ INCLUYE
+- Interfaz adaptada a pantallas de celular.
+- Logo y estilo negro con acentos rojos.
+- Módulos originales de cifrado y descifrado de texto e imágenes.
+- Guardado de imágenes cifradas (.shd) y recuperadas en Descargas/SH4D0W.
+- Selector de archivos de Android.
+- Favoritos manuales compartidos entre chats y resultados de cifrado/descifrado.
+- Los favoritos se guardan localmente en el dispositivo; no se crea un historial automático.
+- Intro con expansión/contracción del círculo y transición de la S al logo.
+
+IMPORTANTE
+La sección "Chats" del proyecto original es una vista de demostración: no tiene
+servidor, cuentas ni mensajería real entre dos teléfonos. Esta adaptación conserva
+esa pantalla, pero no simula una conexión real.
+
+CÓMO GENERAR EL APK EN ANDROID STUDIO
+1. En una PC, instalá Android Studio y el Android SDK (API 35).
+2. Descomprimí este ZIP.
+3. En Android Studio elegí "Open" y seleccioná la carpeta SH4D0W_ANDROID.
+4. Esperá a que Gradle sincronice y descargue las dependencias.
+5. Elegí Build > Build Bundle(s) / APK(s) > Build APK(s).
+6. Android Studio mostrará la ubicación del APK generado; normalmente:
+   app/build/outputs/apk/debug/app-debug.apk
+
+REQUISITOS DEL PROYECTO
+- Android Gradle Plugin 8.7.3
+- Gradle 8.9
+- Android SDK 35 para compilar
+- Android 10 (API 29) o superior para instalar esta versión.
+
+ESTADO DEL APK
+Este paquete contiene el proyecto Android preparado para compilar, no un APK ya
+compilado. El entorno de preparación no tiene Android SDK ni Gradle instalados,
+por lo que no sería correcto afirmar que ya se generó un APK.
+
+SEGURIDAD
+- El cifrado de imágenes usa AES-GCM-256 con derivación PBKDF2-SHA256.
+- Los cifrados clásicos de texto (César, ROT13, Atbash, Base64, etc.) sirven
+  para ofuscar o practicar, no para proteger información sensible.
+- Los archivos se guardan localmente en el teléfono.
