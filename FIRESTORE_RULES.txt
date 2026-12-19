@@ -1,0 +1,102 @@
+REGLAS DE CLOUD FIRESTORE PARA SH4D0W
+
+Pegá estas reglas en Firebase > Cloud Firestore > Reglas y tocá Publicar.
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isFriend(uid) {
+      return signedIn() && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/friends/$(uid));
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['username','usernameLower','createdAt'])
+        && request.resource.data.username is string
+        && request.resource.data.usernameLower is string;
+      allow update: if false;
+      allow delete: if false;
+
+      match /friends/{friendUid} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn()
+          && (request.auth.uid == uid || request.auth.uid == friendUid)
+          && request.resource.data.uid == friendUid
+          && request.resource.data.username is string
+          && request.resource.data.username == get(/databases/$(database)/documents/users/$(friendUid)).data.username
+          && request.resource.data.keys().hasOnly(['uid','username','createdAt'])
+          && (
+            (existsAfter(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid))
+              && getAfter(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.status == 'accepted'
+              && getAfter(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.fromUid == friendUid
+              && getAfter(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.toUid == uid)
+            ||
+            (existsAfter(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid))
+              && getAfter(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.status == 'accepted'
+              && getAfter(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.fromUid == uid
+              && getAfter(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.toUid == friendUid)
+          );
+        allow delete: if signedIn() && request.auth.uid == uid;
+        allow update: if false;
+      }
+    }
+
+    match /usernames/{username} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.usernameLower == username
+        && request.resource.data.keys().hasOnly(['uid']);
+      allow update, delete: if false;
+    }
+
+    match /friendRequests/{requestId} {
+      allow read: if signedIn() && (resource == null || resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid is string
+        && request.resource.data.toUid != request.auth.uid
+        && exists(/databases/$(database)/documents/users/$(request.resource.data.toUid))
+        && !isFriend(request.resource.data.toUid)
+        && requestId == request.auth.uid + '_' + request.resource.data.toUid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.keys().hasOnly(['fromUid','toUid','status','createdAt']);
+      allow update: if signedIn()
+        && resource.data.toUid == request.auth.uid
+        && resource.data.status == 'pending'
+        && request.resource.data.status == 'accepted'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+      allow delete: if signedIn() && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+    }
+
+    match /chats/{chatId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.participants;
+      allow create: if signedIn()
+        && request.resource.data.participants is list
+        && request.resource.data.participants.size() == 2
+        && request.auth.uid in request.resource.data.participants
+        && request.resource.data.participants[0] < request.resource.data.participants[1]
+        && chatId == request.resource.data.participants[0] + '_' + request.resource.data.participants[1]
+        && isFriend(request.resource.data.participants[0] == request.auth.uid ? request.resource.data.participants[1] : request.resource.data.participants[0])
+        && request.resource.data.keys().hasOnly(['participants','createdAt','updatedAt']);
+      allow update: if signedIn() && request.auth.uid in resource.data.participants
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt']);
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        function chatMember() {
+          return signedIn() && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+        }
+        allow read: if chatMember();
+        allow create: if chatMember()
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 4000
+          && request.resource.data.keys().hasOnly(['senderId','text','createdAt']);
+        allow update, delete: if false;
+      }
+    }
+  }
+}

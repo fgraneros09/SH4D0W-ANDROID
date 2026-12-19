@@ -1,0 +1,28 @@
+SH4D0W ANDROID - IMPLEMENTACIÓN FIREBASE
+
+Implementado en este proyecto:
+- Firebase Authentication con correo y contraseña.
+- Registro con nombre de usuario único (3-20 caracteres: letras, números y _).
+- Sesión persistente administrada por Firebase Authentication.
+- Búsqueda exacta por nombre de usuario y solicitudes de amistad.
+- Aceptar/rechazar solicitudes.
+- Chats individuales identificados por los dos UID ordenados.
+- Mensajes en tiempo real mediante Cloud Firestore.
+- Reglas de seguridad incluidas en FIRESTORE_RULES.txt.
+- Permiso INTERNET para Android WebView.
+- Favoritos y módulos de cifrado existentes conservados.
+
+IMPORTANTE SOBRE SEGURIDAD:
+- Las contraseñas NO se guardan en Firestore ni localStorage; Firebase Authentication las administra.
+- El correo se mantiene en Firebase Authentication; no se publica en el perfil Firestore.
+- El contenido de los mensajes se guarda como texto en Firestore. Esta versión no implementa cifrado de extremo a extremo; el cifrado de texto/imagen de las herramientas sigue siendo independiente del chat.
+
+PASO OBLIGATORIO ANTES DE PROBAR:
+En Firebase Console > Cloud Firestore > Reglas, reemplazá las reglas actuales por el contenido completo de FIRESTORE_RULES.txt y tocá Publicar. Sin esto, el modo de producción denegará las operaciones de la app.
+
+PRUEBA RECOMENDADA:
+1. Abrí la app y registrá una cuenta con un correo real y un nombre único.
+2. En otro dispositivo/navegador, registrá una segunda cuenta.
+3. Desde la primera, agregá el nombre exacto de la segunda.
+4. Desde la segunda, aceptá la solicitud.
+5. Abrí el chat desde cualquiera de las dos y enviá mensajes.

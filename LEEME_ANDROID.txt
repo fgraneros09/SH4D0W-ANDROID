@@ -43,3 +43,17 @@ SEGURIDAD
 - Los cifrados clásicos de texto (César, ROT13, Atbash, Base64, etc.) sirven
   para ofuscar o practicar, no para proteger información sensible.
 - Los archivos se guardan localmente en el teléfono.
+
+
+========================================
+FIREBASE - CONFIGURACIÓN PARA MENSAJERÍA REAL
+========================================
+
+1. En Firebase, Authentication > Método de acceso: habilitá Correo electrónico/Contraseña.
+2. Cloud Firestore debe estar creado.
+3. Abrí el archivo FIRESTORE_RULES.txt, copiá todas las reglas y pegálas en Cloud Firestore > Reglas. Tocá Publicar.
+4. La configuración de Firebase Web ya está incorporada en app/src/main/assets/firebase.js.
+5. No guardamos contraseñas en Firestore: Firebase Authentication las administra. El perfil público guarda UID, nombre de usuario y fecha de creación; el correo queda en Authentication.
+6. Registro, inicio de sesión, amigos, solicitudes y mensajes requieren conexión a Internet.
+
+IMPORTANTE: esta integración debe probarse con dos cuentas reales. Primero registrá una cuenta, luego otra en otro celular/navegador; agregá el nombre de usuario exacto, aceptá la solicitud y probá enviar mensajes.
