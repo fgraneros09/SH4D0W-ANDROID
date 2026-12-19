@@ -1,7 +1,8 @@
-
 name: SH4D0W Android APK
 
 on:
+  pull_request:
+    branches: [ "main" ]
   push:
     branches: [ "main" ]
   workflow_dispatch:

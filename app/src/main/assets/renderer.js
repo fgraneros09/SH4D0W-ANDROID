@@ -176,9 +176,14 @@ function renderContacts(friends) {
     });
 }
 
-function renderRequests(requests) {
+let requestsRenderToken = 0;
+
+async function renderRequests(requests) {
     const list = $("requests-list");
+    const renderToken = ++requestsRenderToken;
+    const ownerUid = currentUser?.uid;
     list.replaceChildren();
+
     if (!requests.length) {
         const empty = document.createElement("p");
         empty.className = "favorites-empty";
@@ -186,37 +191,53 @@ function renderRequests(requests) {
         list.appendChild(empty);
         return;
     }
-    requests.forEach(async request => {
-        const profileSnap = await firebaseApi.getDoc(firebaseApi.doc(firebaseApi.db, "users", request.fromUid));
-        const username = profileSnap.exists() ? profileSnap.data().username : "Usuario";
+
+    const hydrated = await Promise.all(requests.map(async request => {
+        try {
+            const profileSnap = await firebaseApi.getDoc(
+                firebaseApi.doc(firebaseApi.db, "users", request.fromUid)
+            );
+            return { ...request, username: profileSnap.exists() ? profileSnap.data().username : "Usuario" };
+        } catch {
+            return { ...request, username: "Usuario" };
+        }
+    }));
+
+    if (renderToken !== requestsRenderToken || !currentUser || currentUser.uid !== ownerUid) return;
+
+    list.replaceChildren();
+    hydrated.forEach(request => {
         const row = document.createElement("div");
         row.className = "request-row";
         const name = document.createElement("b");
-        name.textContent = username;
+        name.textContent = request.username;
         const actions = document.createElement("div");
         actions.className = "request-actions";
+
         const accept = document.createElement("button");
         accept.className = "primary";
         accept.textContent = "ACEPTAR";
         accept.addEventListener("click", async () => {
             accept.disabled = true;
             try {
-                const myProfileSnap = await firebaseApi.getDoc(firebaseApi.doc(firebaseApi.db, "users", currentUser.uid));
+                if (!currentUser || currentUser.uid !== ownerUid) return;
+                const myProfileSnap = await firebaseApi.getDoc(
+                    firebaseApi.doc(firebaseApi.db, "users", ownerUid)
+                );
+                if (!myProfileSnap.exists()) throw new Error("No se encontró tu perfil.");
                 const myUsername = myProfileSnap.data().username;
                 const batch = firebaseApi.writeBatch(firebaseApi.db);
                 batch.update(firebaseApi.doc(firebaseApi.db, "friendRequests", request.id), { status: "accepted" });
-                batch.set(firebaseApi.doc(firebaseApi.db, "users", currentUser.uid, "friends", request.fromUid), {
-                    uid: request.fromUid, username, createdAt: firebaseApi.serverTimestamp()
+                batch.set(firebaseApi.doc(firebaseApi.db, "users", ownerUid, "friends", request.fromUid), {
+                    uid: request.fromUid, username: request.username, createdAt: firebaseApi.serverTimestamp()
                 });
-                batch.set(firebaseApi.doc(firebaseApi.db, "users", request.fromUid, "friends", currentUser.uid), {
-                    uid: currentUser.uid, username: myUsername, createdAt: firebaseApi.serverTimestamp()
+                batch.set(firebaseApi.doc(firebaseApi.db, "users", request.fromUid, "friends", ownerUid), {
+                    uid: ownerUid, username: myUsername, createdAt: firebaseApi.serverTimestamp()
                 });
-                const participants = [currentUser.uid, request.fromUid].sort();
+                const participants = [ownerUid, request.fromUid].sort();
                 const chatId = participants.join("_");
                 batch.set(firebaseApi.doc(firebaseApi.db, "chats", chatId), {
-                    participants,
-                    createdAt: firebaseApi.serverTimestamp(),
-                    updatedAt: firebaseApi.serverTimestamp()
+                    participants, createdAt: firebaseApi.serverTimestamp(), updatedAt: firebaseApi.serverTimestamp()
                 });
                 await batch.commit();
                 showInlineStatus("friend-status", "Solicitud aceptada.");
@@ -225,24 +246,24 @@ function renderRequests(requests) {
                 showInlineStatus("friend-status", friendlyFirebaseError(error), true);
             }
         });
+
         const reject = document.createElement("button");
         reject.textContent = "RECHAZAR";
         reject.addEventListener("click", async () => {
             reject.disabled = true;
             try {
                 await firebaseApi.deleteDoc(firebaseApi.doc(firebaseApi.db, "friendRequests", request.id));
-                showInlineStatus("friend-status", "Solicitud rechazada.");
             } catch (error) {
                 reject.disabled = false;
                 showInlineStatus("friend-status", friendlyFirebaseError(error), true);
             }
         });
+
         actions.append(accept, reject);
         row.append(name, actions);
         list.appendChild(row);
     });
 }
-
 function friendlyFirebaseError(error) {
     const code = error?.code || "";
     const messages = {
@@ -302,32 +323,48 @@ async function sendCurrentMessage(event) {
     const input = $("message-text");
     const text = input.value.trim();
     if (!text || !activeContact || !currentUser) return;
+    if (text.length > 4000) {
+        showInlineStatus("friend-status", "El mensaje no puede superar los 4000 caracteres.", true);
+        return;
+    }
+
+    const senderUid = currentUser.uid;
+    const recipientUid = activeContact.uid;
     const button = $("send-message");
     button.disabled = true;
     try {
-        const chatId = [currentUser.uid, activeContact.uid].sort().join("_");
-        await firebaseApi.addDoc(firebaseApi.collection(firebaseApi.db, "chats", chatId, "messages"), {
-            senderId: currentUser.uid,
-            text,
-            createdAt: firebaseApi.serverTimestamp()
+        const chatId = [senderUid, recipientUid].sort().join("_");
+        const messageRef = firebaseApi.doc(firebaseApi.collection(firebaseApi.db, "chats", chatId, "messages"));
+        const batch = firebaseApi.writeBatch(firebaseApi.db);
+        batch.set(messageRef, {
+            senderId: senderUid, text, createdAt: firebaseApi.serverTimestamp()
         });
-        await firebaseApi.updateDoc(firebaseApi.doc(firebaseApi.db, "chats", chatId), {
+        batch.update(firebaseApi.doc(firebaseApi.db, "chats", chatId), {
             updatedAt: firebaseApi.serverTimestamp()
         });
-        input.value = "";
+        await batch.commit();
+        if (currentUser?.uid === senderUid && activeContact?.uid === recipientUid) input.value = "";
     } catch (error) {
         showInlineStatus("friend-status", friendlyFirebaseError(error), true);
     } finally {
         button.disabled = false;
-        input.focus();
+        if (currentUser?.uid === senderUid && activeContact?.uid === recipientUid) input.focus();
     }
 }
 
 function setupAuthenticatedUser(user) {
+    if (currentUser && currentUser.uid !== user.uid) {
+        if (unsubscribeFriends) unsubscribeFriends();
+        if (unsubscribeRequests) unsubscribeRequests();
+        if (unsubscribeMessages) unsubscribeMessages();
+        activeContact = null;
+        currentProfile = null;
+    }
     currentUser = user;
     $("auth-screen").classList.add("hidden");
     $("account-identity").textContent = user.email || "Cuenta autenticada";
     firebaseApi.getDoc(firebaseApi.doc(firebaseApi.db, "users", user.uid)).then(profileSnap => {
+        if (currentUser?.uid !== user.uid) return;
         if (profileSnap.exists()) {
             currentProfile = profileSnap.data();
             $("account-identity").textContent = "@" + currentProfile.username + " · " + (user.email || "");
@@ -359,7 +396,11 @@ function setupAuthenticatedUser(user) {
     }, error => showInlineStatus("friend-status", friendlyFirebaseError(error), true));
 }
 
+let firebaseSetupDone = false;
+
 function setupFirebase(api) {
+    if (firebaseSetupDone) return;
+    firebaseSetupDone = true;
     firebaseApi = api;
     let registerMode = false;
     const form = $("auth-form");
